@@ -496,6 +496,28 @@ class RazorpayCheckout extends OffsitePaymentGatewayBase implements RazorpayInte
     */
     public function onNotify(Request $request)
     {
+        $config = \Drupal::config('drupal_commerce_razorpay.settings');
+        $webhook_secret = $config->get('razorpay_flags.webhook_secret');
+
+        if (!is_string($webhook_secret) || trim($webhook_secret) === '')
+        {
+            \Drupal::logger('RazorpayWebhook')->error('Webhook secret is not configured.');
+            return new Response('Webhook authentication failed.', 401);
+        }
+
+        $api = $this->getRazorpayApiInstance();
+        $signature = $request->headers->get('X-Razorpay-Signature');
+
+        try
+        {
+            $api->utility->verifyWebhookSignature($request->getContent(), $signature, $webhook_secret);
+        }
+        catch (\Exception $exception)
+        {
+            \Drupal::logger('RazorpayWebhook')->error($exception->getMessage());
+            return new Response('Webhook authentication failed.', 401);
+        }
+
         $supportedWebhookEvents = [
             'payment.authorized',
             'payment.captured',
@@ -527,25 +549,6 @@ class RazorpayCheckout extends OffsitePaymentGatewayBase implements RazorpayInte
             return new Response('Webhook conflicts due to early execution.', static::HTTP_CONFLICT_STATUS);
         }
 
-        $api = $this->getRazorpayApiInstance();
-     
-        // Verify the webhook signature
-        $signature = $request->headers->get('X-Razorpay-Signature');
-
-        $config = \Drupal::config('drupal_commerce_razorpay.settings');
-        $webhook_secret = $config->get('razorpay_flags.webhook_secret');
-
-        try
-        {
-            $api->utility->verifyWebhookSignature($request->getContent(), $signature, $webhook_secret);
-        }
-        catch (\Exception $exception)
-        {
-            // Handle signature verification error
-            \Drupal::logger('RazorpayWebhook')->error($exception->getMessage());
-            return new Response($exception->getMessage(), 401);
-        }
-     
         // Handle the webhook event based on the event type
         $event = $data['event'];
         
