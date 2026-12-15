@@ -61,8 +61,16 @@ class AutoWebhook
             $config_factory = \Drupal::configFactory();
             $config = $config_factory->getEditable('drupal_commerce_razorpay.settings');
 
-            // Always rotate the secret rather than reusing the stored one.
-            $webhookSecret = $this->generateWebhookSecret();
+            $settingFlags = $config->get('razorpay_flags');
+
+            $webhookSecret = empty($settingFlags['webhook_secret']) ? $this->generateWebhookSecret() : $settingFlags['webhook_secret'];
+
+            $settingFlags = [
+                'webhook_secret' => $webhookSecret,
+                'webhook_enable_at' => time()
+            ];
+
+            $config->set('razorpay_flags', $settingFlags)->save();
 
             $skip = 0;
             $count = 10;
@@ -134,7 +142,7 @@ class AutoWebhook
                 $trackObject->rzpTrackDataLake('autowebhook.updated', $webhookProperties);
 
                 \Drupal::logger('RazorpayAutoWebhook')->info('Updating razorpay webhook');
-                $webhook = $api->webhook->edit($requestBody, $webhookId);
+                return $api->webhook->edit($requestBody, $webhookId);
             }
             else
             {
@@ -143,17 +151,8 @@ class AutoWebhook
                 $trackObject->rzpTrackDataLake('autowebhook.created', $webhookProperties);
 
                 \Drupal::logger('RazorpayAutoWebhook')->info('Creating razorpay webhook');
-                $webhook = $api->webhook->create($requestBody);
+                return $api->webhook->create($requestBody);
             }
-
-            // Persist only after Razorpay accepted the secret, so our copy and
-            // the value Razorpay signs with never diverge.
-            $config->set('razorpay_flags', [
-                'webhook_secret' => $webhookSecret,
-                'webhook_enable_at' => time()
-            ])->save();
-
-            return $webhook;
         }
         catch (\Exception $exception)
         {
