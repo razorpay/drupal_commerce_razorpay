@@ -22,11 +22,25 @@ class AutoWebhook
         'refund.created'     => true
     ];
 
+    /**
+     * Generates the secret used to sign and verify Razorpay webhooks.
+     *
+     * @return string
+     *   A 20 character secret.
+     */
     protected function generateWebhookSecret()
     {
         $alphanumericString = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-=~!@#$%^&*()_+,./<>?;:[]{}|abcdefghijklmnopqrstuvwxyz';
 
-        return substr(str_shuffle($alphanumericString), 0, 20);
+        $secret = '';
+        $maxIndex = strlen($alphanumericString) - 1;
+
+        for ($i = 0; $i < 20; $i++)
+        {
+            $secret .= $alphanumericString[random_int(0, $maxIndex)];
+        }
+
+        return $secret;
     }
 
     public function autoEnableWebhook($key_id, $key_secret)
